@@ -1,0 +1,20 @@
+{
+    "Mouth left": [
+        "mouse", 
+        "left", 
+        0.505, 
+        "single"
+    ], 
+    "Mouth right": [
+        "mouse", 
+        "right", 
+        0.505, 
+        "single"
+    ], 
+    "Open mouth": [
+        "mouse", 
+        "middle", 
+        0.505, 
+        "single"
+    ]
+}
