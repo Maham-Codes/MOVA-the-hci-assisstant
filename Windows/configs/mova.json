@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "active_mode": "hand",
+  "camera_id": 0,
+  "dwell_enabled": false,
+  "dwell_seconds": 1.6,
+  "sensitivity": 1.2,
+  "threshold": 0.65,
+  "hold_ms": 250,
+  "cooldown_ms": 550,
+  "mirror": true,
+  "face": {
+    "bindings": {
+      "jawOpen": "left_click",
+      "browInnerUp": "right_click",
+      "mouthPucker": "drag",
+      "mouthSmileLeft": "scroll_up",
+      "mouthSmileRight": "scroll_down",
+      "eyeBlinkLeft": "disabled",
+      "eyeBlinkRight": "disabled",
+      "mouthRollLower": "pause"
+    }
+  },
+  "hand": {
+    "bindings": {
+      "index_pinch": "double_click",
+      "middle_pinch": "right_click",
+      "ring_pinch": "left_click",
+      "pinky_pinch": "disabled",
+      "open_palm": "pause",
+      "closed_fist": "drag"
+    }
+  }
+}

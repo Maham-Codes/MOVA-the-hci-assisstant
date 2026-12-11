@@ -1,0 +1,1 @@
+"""MOVA Windows accessibility application."""

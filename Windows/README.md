@@ -63,3 +63,5 @@ gesture_name: [device_name, action_name, threshold, trigger_type]
     pyinstaller build.spec
 ```
 
+.\.venv\Scripts\Activate.ps1
+python run_mova.py
