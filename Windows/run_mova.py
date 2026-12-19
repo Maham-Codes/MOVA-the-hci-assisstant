@@ -2,10 +2,23 @@
 from mova.config import Config
 from mova.engine import Engine
 from mova.ui import Dashboard
+from mova.beyond_cursor import BeyondCursorExperience
 
 if __name__ == '__main__':
     config = Config()
     engine = Engine(config)
     app = Dashboard(engine, config)
-    engine.start_worker()
+
+    def enter_mova():
+        engine.start_worker()
+        app.deiconify()
+        app.lift()
+        app.show_page('overview')
+
+    app.withdraw()
+    try:
+        BeyondCursorExperience(app, enter_mova)
+    except Exception:
+        enter_mova()
+
     app.mainloop()

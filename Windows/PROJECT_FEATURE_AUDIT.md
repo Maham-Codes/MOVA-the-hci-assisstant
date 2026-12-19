@@ -281,7 +281,80 @@ Face custom features are sorted blendshape values with `_neutral` removed. Hand 
 
 Adaptive behavior never automatically changes bindings or removes the Pause action.
 
-### 5.11 Legacy GameFace features
+### 5.11 Beyond the Cursor introductory experience
+
+**Where:** `mova/beyond_cursor.py`, `mova/ui.py`, `run_mova.py`, `mova/config.py`
+
+| Feature | Status | Description |
+|---|---|---|
+| Three-stage introductory story | Implemented | Shows the question, movement visualization, and project motivation |
+| Every-launch behavior | Implemented | Opens before the existing dashboard on every launch |
+| Replay from dashboard | Implemented | Available from the sidebar as "Beyond the Cursor" |
+| Skip controls | Implemented | Stage-level Skip advances the experience; stage 3 returns to MOVA |
+| Camera-independent visualization | Implemented | Uses a simulated Tkinter/OpenCV-free hand-to-cursor animation |
+| Failure fallback | Implemented | Launch and replay paths restore the dashboard when the experience fails |
+| Legacy completion flag compatibility | Implemented | A saved `beyond_cursor_completed` value is accepted but is not used to suppress the intro |
+
+The experience does not create a camera or MediaPipe detector and does not modify the engine tracking loop.
+
+### 5.12 Gesture Coach
+
+**Where:** `mova/gesture_coach.py`, `mova/ui.py`
+
+| Feature | Status | Description |
+|---|---|---|
+| Gesture Coach page | Implemented | Added to existing dashboard navigation |
+| Hand and Face categories | Implemented | Displays six hand gestures and eight face expressions |
+| Local illustration cards | Implemented | Uses the 14 existing PNG assets |
+| Gesture detail page | Implemented | Shows the larger illustration, explanation, instructions, and practice controls |
+| Practice feedback | Implemented | Reads existing engine tracking and strongest-gesture status |
+| Mode safety | Implemented | Practice is refused if the active mode differs; MOVA never switches mode automatically |
+| Missing-image fallback | Implemented | Missing assets leave a neutral card instead of crashing |
+| Calibration guidance | Implemented | Ability Map shows a gesture image during matching built-in steps and in body-map results when an asset exists |
+
+Practice does not create a camera, detector, or recognition pipeline. It does not enable external cursor control.
+
+### 5.13 Smart Cursor Spotlight
+
+**Where:** `mova/accessibility_overlays.py`, `mova/ui.py`, `mova/config.py`
+
+| Feature | Status | Description |
+|---|---|---|
+| Follow actual cursor | Implemented | A Windows top-most ring follows `pyautogui.position()` |
+| Enable/disable | Implemented | Persisted by `spotlight_enabled` |
+| Ring size | Implemented | Configured from 18 to 120 pixels |
+| Ring colour | Implemented | Rust, Amber, Teal, or Ivory |
+| Click confirmation | Implemented | Uses existing dwell-fired state for a brief ring pulse |
+| Click-through overlay | Best-effort | Applies Windows transparent/tool-window flags when supported |
+
+The overlay does not create a camera or detector and does not intercept input.
+
+### 5.14 Visual Dwell Feedback
+
+**Where:** `mova/control.py`, `mova/engine.py`, `mova/accessibility_overlays.py`, `mova/ui.py`
+
+| Feature | Status | Description |
+|---|---|---|
+| Existing dwell progress ring | Implemented | Reads progress from `Actions.dwell_state()` |
+| Dwell animation | Implemented | Animates an arc while the existing dwell timer is active |
+| Completion confirmation | Implemented | Briefly enlarges or highlights the ring |
+| Dwell cancellation | Implemented | Existing movement-away reset makes the ring disappear |
+| Indicator size and colour | Implemented | Configurable and persisted |
+| Second dwell mechanism | Not present | `dwell_state()` is read-only; `Actions.dwell()` alone executes clicks |
+
+### 5.15 Comfort and Break Reminders
+
+**Where:** `mova/accessibility_overlays.py`, `mova/ui.py`, `mova/config.py`
+
+| Feature | Status | Description |
+|---|---|---|
+| Enable/disable reminders | Implemented | Persisted by `break_reminders_enabled` |
+| Intervals | Implemented | 15, 20, 30, 45, or 60 minutes |
+| Gentle reminder window | Implemented | Take a break, Remind later, and Dismiss controls |
+| Snooze | Implemented | Uses a 10-minute reminder deadline |
+| Callback cleanup | Implemented | Cancels the single Dashboard `after()` job and overlay on exit |
+
+### 5.16 Legacy GameFace features
 
 **Where:** `src/`, `run_app.py`
 
@@ -325,6 +398,15 @@ Important fields include:
 - `custom_gestures.face` and `custom_gestures.hand`
 - `calibrated_at`
 - `adaptive_enabled`
+- `beyond_cursor_completed`
+- `spotlight_enabled`
+- `spotlight_size`
+- `spotlight_color`
+- `dwell_feedback_enabled`
+- `dwell_indicator_size`
+- `dwell_indicator_color`
+- `break_reminders_enabled`
+- `break_interval_minutes`
 
 The config loader merges nested binding dictionaries with defaults and validates action names. MOVA writes JSON to a temporary file and replaces the target file atomically.
 
@@ -355,7 +437,7 @@ The test suite was run with:
 python -m unittest discover -s tests -p "test_*.py"
 ```
 
-Result: **69 tests passed**.
+Result: **79 tests passed** after the Gesture Coach category and calibration-guidance fixes.
 
 The tests cover, among other things:
 - Independent face and hand binding storage

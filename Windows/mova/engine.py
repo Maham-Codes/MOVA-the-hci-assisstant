@@ -283,6 +283,14 @@ class Engine:
             self.cfg.data['dwell_enabled'] = bool(enabled)
             self.cfg.save()
 
+    def dwell_state(self):
+        """Return the existing dwell mechanism's visual state without changing it."""
+        with self.lock:
+            if not self.actions:
+                return {'active': False, 'progress': 0.0, 'fired': False}
+            seconds = float(self.cfg.data['dwell_seconds'])
+            return self.actions.dwell_state(seconds)
+
     # ---- MOVA Notices ---------------------------------------------------------------
     def _publish_adaptive(self):
         monitor = self.adaptive

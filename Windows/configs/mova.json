@@ -28,88 +28,89 @@
       "index_pinch": "double_click",
       "middle_pinch": "right_click",
       "ring_pinch": "left_click",
-      "pinky_pinch": "disabled",
-      "open_palm": "pause",
+      "pinky_pinch": "pause",
+      "open_palm": "scroll_up",
       "closed_fist": "drag"
     }
   },
   "calibration": {
     "face": {
       "jawOpen": {
-        "rest": 0.0038,
-        "max": 0.4777,
-        "threshold": 0.2881,
-        "floor": 0.1696,
+        "rest": 0.0047,
+        "max": 0.5826,
+        "threshold": 0.3514,
+        "floor": 0.207,
         "status": "strong",
-        "crosstalk": []
+        "crosstalk": [
+          "browInnerUp"
+        ]
       },
       "browInnerUp": {
-        "rest": 0.6628,
-        "max": 0.7698,
-        "threshold": 0.727,
-        "floor": 0.7002,
-        "status": "unavailable",
-        "crosstalk": []
-      },
-      "mouthPucker": {
-        "rest": 0.0089,
-        "max": 0.989,
-        "threshold": 0.5969,
-        "floor": 0.3519,
+        "rest": 0.4952,
+        "max": 0.8814,
+        "threshold": 0.7269,
+        "floor": 0.6304,
         "status": "strong",
         "crosstalk": [
           "eyeBlinkLeft"
         ]
       },
+      "mouthPucker": {
+        "rest": 0.0033,
+        "max": 0.9647,
+        "threshold": 0.5801,
+        "floor": 0.3398,
+        "status": "strong",
+        "crosstalk": [
+          "browInnerUp"
+        ]
+      },
       "mouthSmileLeft": {
-        "rest": 0.0043,
-        "max": 0.9263,
-        "threshold": 0.5575,
-        "floor": 0.327,
+        "rest": 0.0095,
+        "max": 0.8195,
+        "threshold": 0.4955,
+        "floor": 0.293,
         "status": "strong",
         "crosstalk": [
           "mouthSmileRight",
-          "eyeBlinkLeft",
-          "eyeBlinkRight"
+          "eyeBlinkLeft"
         ]
       },
       "mouthSmileRight": {
-        "rest": 0.0037,
-        "max": 0.7953,
-        "threshold": 0.4787,
-        "floor": 0.2808,
+        "rest": 0.0045,
+        "max": 0.5164,
+        "threshold": 0.3117,
+        "floor": 0.1837,
         "status": "strong",
         "crosstalk": [
-          "mouthSmileLeft",
           "eyeBlinkLeft",
           "eyeBlinkRight"
         ]
       },
       "eyeBlinkLeft": {
-        "rest": 0.171,
-        "max": 0.4271,
-        "threshold": 0.3247,
-        "floor": 0.2607,
+        "rest": 0.2422,
+        "max": 0.498,
+        "threshold": 0.3957,
+        "floor": 0.3318,
         "status": "weak",
-        "crosstalk": [
-          "eyeBlinkRight"
-        ]
+        "crosstalk": []
       },
       "eyeBlinkRight": {
-        "rest": 0.0865,
-        "max": 0.4226,
-        "threshold": 0.2881,
-        "floor": 0.2041,
-        "status": "weak",
+        "rest": 0.1208,
+        "max": 0.5043,
+        "threshold": 0.3509,
+        "floor": 0.2551,
+        "status": "strong",
         "crosstalk": [
+          "mouthSmileRight",
           "eyeBlinkLeft"
         ]
       },
       "mouthRollLower": {
-        "rest": 0.0417,
-        "max": 0.0992,
-        "threshold": 0.0762,
-        "floor": 0.0618,
+        "rest": 0.0435,
+        "max": 0.0303,
+        "threshold": 0.05,
+        "floor": 0.05,
         "status": "unavailable",
         "crosstalk": []
       }
@@ -773,8 +774,17 @@
     "hand": {}
   },
   "calibrated_at": {
-    "face": "2026-12-19 14:35",
+    "face": "2026-12-19 19:52",
     "hand": ""
   },
-  "adaptive_enabled": true
+  "adaptive_enabled": true,
+  "beyond_cursor_completed": true,
+  "spotlight_enabled": true,
+  "spotlight_size": 44,
+  "spotlight_color": "Rust",
+  "dwell_feedback_enabled": true,
+  "dwell_indicator_size": 54,
+  "dwell_indicator_color": "Teal",
+  "break_reminders_enabled": true,
+  "break_interval_minutes": 15
 }

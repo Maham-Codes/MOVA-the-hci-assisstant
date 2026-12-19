@@ -31,6 +31,15 @@ DEFAULT = {
     'custom_gestures': {'face': {}, 'hand': {}},
     'calibrated_at': {'face': '', 'hand': ''},
     'adaptive_enabled': True,
+    'beyond_cursor_completed': False,
+    'spotlight_enabled': True,
+    'spotlight_size': 44,
+    'spotlight_color': 'Teal',
+    'dwell_feedback_enabled': True,
+    'dwell_indicator_size': 54,
+    'dwell_indicator_color': 'Amber',
+    'break_reminders_enabled': False,
+    'break_interval_minutes': 20,
 }
 
 MODES = ('face', 'hand')
@@ -170,6 +179,37 @@ class Config:
 
         if self.data.get('active_mode') not in MODES:
             self.data['active_mode'] = DEFAULT['active_mode']
+
+        if not isinstance(self.data.get('beyond_cursor_completed'), bool):
+            self.data['beyond_cursor_completed'] = DEFAULT['beyond_cursor_completed']
+
+        for key in ('spotlight_enabled', 'dwell_feedback_enabled', 'break_reminders_enabled'):
+            if not isinstance(self.data.get(key), bool):
+                self.data[key] = DEFAULT[key]
+
+        if isinstance(self.data.get('spotlight_size'), bool):
+            self.data['spotlight_size'] = DEFAULT['spotlight_size']
+        try:
+            self.data['spotlight_size'] = min(120, max(18, int(self.data['spotlight_size'])))
+        except (TypeError, ValueError):
+            self.data['spotlight_size'] = DEFAULT['spotlight_size']
+
+        if isinstance(self.data.get('dwell_indicator_size'), bool):
+            self.data['dwell_indicator_size'] = DEFAULT['dwell_indicator_size']
+        try:
+            self.data['dwell_indicator_size'] = min(140, max(24, int(self.data['dwell_indicator_size'])))
+        except (TypeError, ValueError):
+            self.data['dwell_indicator_size'] = DEFAULT['dwell_indicator_size']
+
+        if self.data.get('spotlight_color') not in ('Rust', 'Amber', 'Teal', 'Ivory'):
+            self.data['spotlight_color'] = DEFAULT['spotlight_color']
+        if self.data.get('dwell_indicator_color') not in ('Rust', 'Amber', 'Teal', 'Ivory'):
+            self.data['dwell_indicator_color'] = DEFAULT['dwell_indicator_color']
+
+        if isinstance(self.data.get('break_interval_minutes'), bool):
+            self.data['break_interval_minutes'] = DEFAULT['break_interval_minutes']
+        if self.data.get('break_interval_minutes') not in (15, 20, 30, 45, 60):
+            self.data['break_interval_minutes'] = DEFAULT['break_interval_minutes']
 
         camera_id = self.data.get('camera_id')
         if isinstance(camera_id, bool) or not isinstance(camera_id, int) or camera_id < 0:

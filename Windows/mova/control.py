@@ -150,6 +150,18 @@ class Actions:
             return True
         return False
 
+    def dwell_state(self, seconds=None, now=None):
+        """Read-only snapshot for visual feedback. It never decides or executes a click."""
+        now = time.monotonic() if now is None else now
+        if self.dwell_anchor is None or self.dwell_since is None:
+            return {'active': False, 'progress': 0.0, 'fired': bool(self.dwell_fired)}
+        elapsed = max(0.0, now - self.dwell_since)
+        if seconds is None:
+            return {'active': not self.dwell_fired, 'progress': 0.0, 'fired': bool(self.dwell_fired)}
+        progress = min(1.0, elapsed / max(.001, float(seconds)))
+        return {'active': not self.dwell_fired, 'progress': progress,
+                'fired': bool(self.dwell_fired)}
+
     def execute(self, action):
         p = self.pag
         if action == 'left_click': p.click()
