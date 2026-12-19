@@ -5,6 +5,8 @@ from pathlib import Path
 import math
 import time
 
+import numpy as np
+
 @dataclass
 class Detection:
     mode: str
@@ -12,6 +14,8 @@ class Detection:
     point: tuple | None = None
     scores: dict = field(default_factory=dict)
     at: float = field(default_factory=time.monotonic)
+    # Fixed-order feature vector used by custom gestures (None when unavailable).
+    features: object = None
 
 class FaceDetector:
     def __init__(self):
@@ -25,19 +29,34 @@ class FaceDetector:
         self.vision = vision
         opts = vision.FaceLandmarkerOptions(
             base_options=python.BaseOptions(model_asset_path=str(path)),
-            running_mode=vision.RunningMode.IMAGE,
+            running_mode=vision.RunningMode.VIDEO,
             output_face_blendshapes=True, num_faces=1)
         self.detector = vision.FaceLandmarker.create_from_options(opts)
+        self.last_timestamp_ms = 0
 
     def process(self, rgb):
-        result = self.detector.detect(self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=rgb))
+        # Face tracking runs on a continuous camera stream, so use VIDEO mode
+        # and provide a strictly increasing timestamp for every frame.
+        last_timestamp_ms = getattr(self, 'last_timestamp_ms', 0)
+        timestamp_ms = max(time.monotonic_ns() // 1_000_000, last_timestamp_ms + 1)
+        self.last_timestamp_ms = timestamp_ms
+        image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=rgb)
+        # Keep compatibility with lightweight test doubles and older callers
+        # that provide the IMAGE-mode detect() method. Real VIDEO-mode
+        # detectors use detect_for_video() with increasing timestamps.
+        if hasattr(self.detector, 'detect_for_video'):
+            result = self.detector.detect_for_video(image, timestamp_ms)
+        else:
+            result = self.detector.detect(image)
         if not result.face_landmarks:
             return Detection('face')
         landmarks = result.face_landmarks[0]
         # Nose serves as a stable head movement reference.
         nose = landmarks[1]
         scores = {item.category_name: float(item.score) for item in result.face_blendshapes[0]}
-        return Detection('face', True, (nose.x, nose.y), scores)
+        names = sorted(name for name in scores if name != '_neutral')
+        features = np.nan_to_num(np.array([scores[name] for name in names], dtype=float))
+        return Detection('face', True, (nose.x, nose.y), scores, features=features)
 
     def close(self):
         self.detector.close()
@@ -73,7 +92,9 @@ class HandDetector:
         }
         x = sum(p[i].x for i in (0,5,9,13,17)) / 5
         y = sum(p[i].y for i in (0,5,9,13,17)) / 5
-        return Detection('hand', True, (x,y), scores)
+        # Wrist-relative landmarks scaled by the same palm width as the pinch scores.
+        features = np.nan_to_num(np.array([[q.x-p[0].x, q.y-p[0].y, q.z-p[0].z] for q in p], dtype=float).flatten() / palm_width)
+        return Detection('hand', True, (x,y), scores, features=features)
 
     def close(self):
         self.hands.close()

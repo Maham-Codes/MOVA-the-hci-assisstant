@@ -38,12 +38,24 @@ The **Pause** gesture works in either state. In Face Mode it is `mouthRollLower`
 | `mova/engine.py` | Single webcam ownership, threading and runtime status |
 | `mova/ui.py` | Overview, Gestures, Settings and floating monitor |
 | `tests/test_mova.py` | Unit tests independent of webcam |
+| `mova/calibration.py` | Ability Map: guided capture, per-person analysis, automatic gesture assignment |
+| `mova/custom_gestures.py` | Recording, quality checks and matching of user-taught gestures |
+| `mova/adaptive.py` | MOVA Notices: near-miss and fatigue monitor |
+| `tests/test_adaptive_features.py` | Unit tests for the three adaptive features, also webcam independent |
 | `configs/mova.json` | Created at first settings save |
+
+## Adaptive features
+
+MOVA can adapt to the person using it. Without calibration or custom gestures MOVA behaves exactly as before, using the global activation threshold for every gesture.
+
+- **Ability Map** (sidebar page): *Discover my movements* walks through a short rest step and one step per gesture of the current mode. Each step can be skipped. MOVA measures your range for every movement, draws a body map and suggests which movement should do which action. *Apply these controls* saves the thresholds and bindings, *Keep my current controls* saves only the thresholds. Pointer movement and actions are frozen during capture.
+- **Teach MOVA your own gesture** (Ability Map page): name a movement, record it three times and bind it on the Gestures page (marked with a star). Up to 5 per mode.
+- **MOVA Notices**: after repeated near-misses or declining strength MOVA offers to make a gesture easier, to switch on dwell clicking or to take a break. It never changes bindings on its own, never lowers a threshold below its safety floor and never removes pause. Fatigue easing is for the current session only and is never saved. Switch it off in Settings.
 
 ## Run tests
 
 ```powershell
-python -m unittest discover -s tests -p test_mova.py -v
+python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
 ## Demonstration and safety
