@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "active_mode": "face",
+  "active_mode": "hand",
   "camera_id": 0,
   "dwell_enabled": false,
   "dwell_seconds": 1.6,
@@ -25,11 +25,11 @@
   },
   "hand": {
     "bindings": {
-      "index_pinch": "double_click",
-      "middle_pinch": "right_click",
-      "ring_pinch": "left_click",
-      "pinky_pinch": "pause",
-      "open_palm": "scroll_up",
+      "index_pinch": "left_click",
+      "middle_pinch": "recenter",
+      "ring_pinch": "double_click",
+      "pinky_pinch": "keyboard",
+      "open_palm": "pause",
       "closed_fist": "drag"
     }
   },

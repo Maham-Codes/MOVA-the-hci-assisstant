@@ -12,6 +12,13 @@ if __name__ == '__main__':
     def enter_mova():
         engine.start_worker()
         app.deiconify()
+        try:
+            app.state('zoomed')
+        except Exception:
+            try:
+                app.attributes('-zoomed', True)
+            except Exception:
+                pass
         app.lift()
         app.show_page('overview')
 

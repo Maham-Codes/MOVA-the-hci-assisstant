@@ -100,7 +100,7 @@ class CursorOverlay(ctk.CTkToplevel):
         self.geometry('180x180+0+0')
         self.make_click_through()
         self.after(50, self.refresh)
-
+        return
     def make_click_through(self):
         try:
             self.update_idletasks()
@@ -108,10 +108,19 @@ class CursorOverlay(ctk.CTkToplevel):
             GWL_EXSTYLE = -20
             WS_EX_TRANSPARENT = 0x00000020
             WS_EX_TOOLWINDOW = 0x00000080
+            WS_EX_NOACTIVATE = 0x08000000
+            WS_EX_LAYERED = 0x00080000
             style = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
             ctypes.windll.user32.SetWindowLongW(
-                hwnd, GWL_EXSTYLE, style | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW
+                hwnd, GWL_EXSTYLE,
+                style | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED
             )
+            # Make the canvas background genuinely hit-test transparent on
+            # Windows.  This keeps the visible ring above the keyboard while
+            # allowing the keyboard beneath the transparent pixels to receive
+            # the gesture click.
+            COLORREF_BG = 0x00100F0B  # #0B0F10 in Windows BGR order
+            ctypes.windll.user32.SetLayeredWindowAttributes(hwnd, COLORREF_BG, 0, 0x00000001)
         except Exception:
             pass
 
@@ -125,6 +134,17 @@ class CursorOverlay(ctk.CTkToplevel):
     def refresh(self):
         if not self.running or not self.winfo_exists():
             return
+        engine_actions = getattr(self.app.engine, 'actions', None)
+        if (getattr(engine_actions, 'keyboard_open', False)
+                or self._keyboard_visible()):
+            # The native OSK must own z-order and hit-testing while it is open.
+            # A Tk overlay above it can make gesture clicks appear frozen even
+            # though tracking is still producing detections.
+            if self.winfo_viewable():
+                self.withdraw()
+            self.after(50, self.refresh)
+            return
+
         cfg = self.app.cfg.data
         pos = pyautogui.position()
         size = 180
@@ -132,6 +152,12 @@ class CursorOverlay(ctk.CTkToplevel):
         y = pos.y - size // 2
         try:
             self.geometry(f'{size}x{size}+{x}+{y}')
+            # The native Windows keyboard can raise itself above Tk windows.
+            # Reassert the overlay's top-most, non-activating position so the
+            # cursor ring remains visible while the keyboard still receives
+            # clicks through the overlay.
+            self.attributes('-topmost', True)
+            self.lift()
         except Exception:
             pass
 
@@ -177,3 +203,19 @@ class CursorOverlay(ctk.CTkToplevel):
                 self.withdraw()
 
         self.after(50, self.refresh)
+
+    @staticmethod
+    def _keyboard_visible():
+        """Return whether the native Windows on-screen keyboard is visible."""
+        try:
+            user32 = ctypes.windll.user32
+            handles = [
+                user32.FindWindowW('OSKMainClass', None),
+                user32.FindWindowW('IPTip_Main_Window', None),
+                user32.FindWindowW(None, 'On-Screen Keyboard'),
+                user32.FindWindowW(None, 'Touch keyboard'),
+            ]
+            return any(hwnd and user32.IsWindowVisible(hwnd) for hwnd in handles)
+        except Exception:
+            return False
+

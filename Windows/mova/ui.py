@@ -768,11 +768,18 @@ class Dashboard(ctk.CTk):
 
     def __init__(self, engine, cfg):
         super().__init__()
+        # The intro owns the first visible screen.  Hide the root immediately
+        # after Tk creates it so the dashboard cannot flash before run_mova
+        # creates the intro window.
+        self.withdraw()
         self.engine=engine
         self.cfg=cfg
         self.title('MOVA | Accessible Computer Control')
         self.geometry('1000x680')
         self.minsize(850,600)
+        # The dashboard is maximized only after the intro calls enter_mova.
+        # Maximizing a withdrawn Tk root can remap it and flash it before the
+        # intro appears.
         self.configure(fg_color=BG)
         ctk.set_appearance_mode('dark')
         self.protocol('WM_DELETE_WINDOW',self.on_close)
@@ -825,6 +832,15 @@ class Dashboard(ctk.CTk):
         self.show_page('overview')
         self.after(120,self.refresh)
         self.after(300,self.accessibility_sweep)
+
+    def _maximize_responsive(self):
+        try:
+            self.state('zoomed')
+        except tk.TclError:
+            try:
+                self.attributes('-zoomed', True)
+            except tk.TclError:
+                pass
 
     # ---- presentation and keyboard helpers (no application logic) --------------------
     def make_accessible(self):

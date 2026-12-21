@@ -499,15 +499,13 @@ class Engine:
 
                 if not ok:
                     with self.lock:
-                        self.enabled = False
-                        self.paused = False
                         self.frame = None
                         self.status.tracking = False
                         self.status.gesture = 'Camera unavailable'
                         self.status.strength = 0.
                         self.status.state = 'Camera unavailable'
                         self.status.error = ('Camera connection lost. MOVA is trying to reconnect. Check Windows camera permissions, '
-                                                 'close other camera apps, or reconnect the camera. Start MOVA again to resume control.')
+                                             'close other camera apps, or reconnect the camera.')
 
                     self.actions.release()
                     self.gate.reset()
@@ -529,7 +527,27 @@ class Engine:
                 rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
                 if detector is None:
                     raise RuntimeError(f'{mode} detector was not initialized before frame processing.')
-                result = detector.process(np.ascontiguousarray(rgb))
+                try:
+                    result = detector.process(np.ascontiguousarray(rgb))
+                except Exception as exc:
+                    # A transient MediaPipe failure should restart only the
+                    # detector.  Letting it escape here permanently kills the
+                    # worker thread and makes the user restart MOVA.
+                    traceback.print_exc()
+                    with self.lock:
+                        self.status.tracking = False
+                        self.status.gesture = 'Recovering tracking'
+                        self.status.strength = 0.
+                        self.status.state = 'Tracking recovery'
+                        self.status.error = f'Tracking temporarily unavailable: {exc}'
+                    self.actions.release()
+                    self.gate.reset()
+                    if detector:
+                        detector.close()
+                    detector = None
+                    detector_mode = None
+                    time.sleep(.15)
+                    continue
                 now = time.monotonic()
 
                 with self.lock:
@@ -576,7 +594,11 @@ class Engine:
                             self.toggle_pause()
                             self.status.action = 'Resume' if not self.paused else 'Pause'
                         elif not self.paused:
-                            self.actions.execute(action)
+                            if self.actions.execute(action) is False:
+                                self.status.error = getattr(
+                                    self.actions, 'last_error',
+                                    f'{action.replace("_", " ").title()} failed'
+                                )
                             self.status.action = action.replace('_', ' ').title()
 
                     if not paused:

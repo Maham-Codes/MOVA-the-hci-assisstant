@@ -1239,6 +1239,7 @@ class BeyondCursorExperience(ctk.CTkToplevel):
         self.title('Beyond the Cursor')
         self.geometry('980x640')
         self.minsize(860, 580)
+        self.after_idle(self._maximize_responsive)
         self.configure(fg_color=INK)
         self.protocol('WM_DELETE_WINDOW', self.enter_mova)
         self.grid_rowconfigure(0, weight=1)
@@ -1377,10 +1378,21 @@ class BeyondCursorExperience(ctk.CTkToplevel):
 
     def _bring_to_front(self):
         try:
+            self._maximize_responsive()
             self.lift()
             self.focus_force()
         except Exception:
             pass
+
+    def _maximize_responsive(self):
+        """Maximize the intro while keeping it a normal resizable window."""
+        try:
+            self.state('zoomed')
+        except tk.TclError:
+            try:
+                self.attributes('-zoomed', True)
+            except tk.TclError:
+                pass
 
     # -- canvas, HUD and controls ---------------------------------------
     def _ensure_canvas(self):
