@@ -49,11 +49,18 @@ class FaceDetector:
         else:
             result = self.detector.detect(image)
         if not result.face_landmarks:
+            self._smoothed = {}
             return Detection('face')
         landmarks = result.face_landmarks[0]
         # Nose serves as a stable head movement reference.
         nose = landmarks[1]
-        scores = {item.category_name: float(item.score) for item in result.face_blendshapes[0]}
+        raw = {item.category_name: float(item.score) for item in result.face_blendshapes[0]}
+        # Light EMA removes frame-to-frame blendshape jitter that makes
+        # scores flicker around the threshold and reset the hold timer.
+        previous = getattr(self, '_smoothed', {})
+        scores = {k: previous[k] + .6 * (v - previous[k]) if k in previous else v
+                  for k, v in raw.items()}
+        self._smoothed = scores
         names = sorted(name for name in scores if name != '_neutral')
         features = np.nan_to_num(np.array([scores[name] for name in names], dtype=float))
         return Detection('face', True, (nose.x, nose.y), scores, features=features)

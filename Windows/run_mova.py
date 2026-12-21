@@ -5,6 +5,12 @@ from mova.ui import Dashboard
 from mova.beyond_cursor import BeyondCursorExperience
 
 if __name__ == '__main__':
+    import sys
+    from mova.control import relaunch_elevated
+    # Needed so simulated clicks can reach the (High integrity) on-screen keyboard.
+    if relaunch_elevated():
+        sys.exit(0)
+
     config = Config()
     engine = Engine(config)
     app = Dashboard(engine, config)

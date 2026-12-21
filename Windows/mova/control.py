@@ -10,6 +10,33 @@ import time
 HOLD_ACTIONS = ('scroll_up', 'scroll_down', 'drag')
 
 
+def relaunch_elevated():
+    """Restart MOVA as administrator; returns True when the elevated copy was started.
+
+    The Windows on-screen keyboard runs at High integrity, and Windows (UIPI)
+    discards simulated mouse clicks sent from a Medium-integrity process, so
+    MOVA cannot press its keys unless it is elevated too.
+    """
+    import ctypes
+    import sys
+    if os.name != 'nt' or os.environ.get('MOVA_NO_ELEVATE'):
+        return False
+    try:
+        if ctypes.windll.shell32.IsUserAnAdmin():
+            return False
+        args = sys.argv if getattr(sys, 'frozen', False) else [os.path.abspath(sys.argv[0])] + sys.argv[1:]
+        params = subprocess.list2cmdline(args if not getattr(sys, 'frozen', False) else args[1:])
+        result = ctypes.windll.shell32.ShellExecuteW(
+            None, 'runas', sys.executable, params, os.getcwd(), 1)
+        return result > 32
+    except (AttributeError, OSError):
+        return False
+FACE_DEFAULT_RATIO = {
+    'browInnerUp': .8, 'mouthPucker': .75, 'mouthSmileLeft': .7,
+    'mouthSmileRight': .7, 'mouthRollLower': .75,
+}
+
+
 class GestureGate:
     def __init__(self):
         self.states = {}
@@ -30,7 +57,11 @@ class GestureGate:
         self.session = dict(multipliers or {})
 
     def effective_threshold(self, name, threshold):
-        base = self.thresholds.get(name, threshold)
+        base = self.thresholds.get(name)
+        if base is None:
+            # Uncalibrated face blendshapes such as brows or lip rolls rarely
+            # reach the global threshold, so give them a relaxed default.
+            base = threshold * FACE_DEFAULT_RATIO.get(name, 1.)
         factor = self.session.get(name)
         if factor is None:
             return base
@@ -46,7 +77,11 @@ class GestureGate:
             score = scores.get(name, 0.)
             limit = self.effective_threshold(name, threshold)
             st = self.states.setdefault(name, {'since': None, 'armed': True, 'last': -1e9})
-            if score < limit * .65:
+            # Re-arm below the calibrated floor when known; a fixed 65% of the
+            # threshold can sit under a gesture's resting level and never re-arm.
+            floor = self.floors.get(name)
+            lower = limit * .65 if floor is None else min(max(limit * .65, floor), limit * .9)
+            if score < lower:
                 st['since'] = None
                 st['armed'] = True
             elif score >= limit:
@@ -175,7 +210,7 @@ class Actions:
             self.dwell_since = now
             self.dwell_fired = False
         if not self.dwell_fired and now-self.dwell_since >= seconds:
-            self.pag.click()
+            self._left_click()
             self.dwell_fired = True
             return True
         return False
@@ -197,12 +232,7 @@ class Actions:
         self.last_error = ''
         try:
             if action == 'left_click':
-                p.click()
-                # OSK is a click surface, not the application that should
-                # receive text. Restore the app that was active when OSK was
-                # opened after the OSK has processed the key click.
-                if self.keyboard_open:
-                    threading.Timer(.15, self._restore_keyboard_target).start()
+                self._left_click()
             elif action == 'right_click': p.click(button='right')
             elif action == 'double_click': p.doubleClick(interval=.12)
             elif action == 'middle_click': p.click(button='middle')
@@ -217,6 +247,19 @@ class Actions:
             self.last_error = f'{action.replace("_", " ").title()} failed: {exc}'
             return False
 
+    def _left_click(self):
+        if not self.keyboard_open:
+            self.pag.click()
+            return
+        # OSK keys ignore the zero-length press pyautogui sends and only type
+        # on a press/release it can observe, so hold the button briefly.
+        self.pag.mouseDown(button='left')
+        time.sleep(.08)
+        self.pag.mouseUp(button='left')
+        # OSK is a click surface, not the application that should receive
+        # text. Restore the app that was active when OSK was opened.
+        threading.Timer(.25, self._restore_keyboard_target).start()
+
     def _open_keyboard(self):
         """Toggle OSK without making it the active text-input application."""
         import ctypes
@@ -229,6 +272,11 @@ class Actions:
                 self.keyboard_open = False
                 self.keyboard_target_hwnd = 0
                 return
+            # Re-capture the text target; otherwise a re-shown keyboard types
+            # into a stale (or no) window.
+            foreground = user32.GetForegroundWindow()
+            if foreground != hwnd:
+                self.keyboard_target_hwnd = foreground
             user32.ShowWindow(hwnd, 9)      # SW_RESTORE
             self.keyboard_open = True
             return
