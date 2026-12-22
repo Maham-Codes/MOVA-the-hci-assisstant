@@ -964,8 +964,7 @@ class StoryScene(Scene):
         {'text': 'Behind MOVA is a story that made us rethink how people '
                  'interact with technology.', 'size': 27, 'color': TEXT},
         {'text': 'A close relative of one of our team members was involved in a severe '
-                 'chemical accident as a child. It permanently changed the way he can '
-                 'use his hands.', 'size': 22, 'color': TEXT},
+                 'chemical accident as a child.', 'size': 22, 'color': TEXT},
         {'text': 'Everyday actions most of us never think about, like holding a mouse '
                  'or typing a message, can take real effort for him.',
          'size': 22, 'color': TEXT},
