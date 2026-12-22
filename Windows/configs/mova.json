@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "active_mode": "hand",
+  "active_mode": "face",
   "camera_id": 0,
   "dwell_enabled": false,
   "dwell_seconds": 1.6,
@@ -11,16 +11,17 @@
   "mirror": true,
   "face": {
     "bindings": {
-      "jawOpen": "scroll_down",
+      "jawOpen": "keyboard",
       "browInnerUp": "disabled",
       "mouthPucker": "left_click",
       "mouthSmileLeft": "pause",
-      "mouthSmileRight": "right_click",
+      "mouthSmileRight": "drag",
       "eyeBlinkLeft": "double_click",
       "eyeBlinkRight": "scroll_up",
       "mouthRollLower": "disabled",
       "custom:cheek": "disabled",
-      "custom:wink": "scroll_down"
+      "custom:wink": "scroll_down",
+      "custom:jawdrop": "disabled"
     }
   },
   "hand": {
@@ -90,7 +91,7 @@
       "eyeBlinkLeft": {
         "rest": 0.2422,
         "max": 0.498,
-        "threshold": 0.3957,
+        "threshold": 0.3529305602094663,
         "floor": 0.3318,
         "status": "weak",
         "crosstalk": []

@@ -331,18 +331,124 @@ def render_backdrop():
     return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), 'RGB')
 
 
-def render_foreground_column(width, height, blur):
-    """A dark, out-of-focus structural column for foreground parallax."""
-    pad = blur * 3
+def render_foreground_column(width, height, blur, scale=1.0):
+    """A dark, out-of-focus structural column for foreground parallax.
+
+    width, height and blur are logical; scale renders it at the display size."""
+    width, height = max(1, int(round(width * scale))), max(1, int(round(height * scale)))
+    blur = blur * scale
+    pad = int(round(blur * 3))
     img = Image.new('RGBA', (width + pad * 2, height), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.rectangle((pad, 0, pad + width, height), fill=(3, 4, 4, 255))
-    d.line((pad + width, 0, pad + width, height), fill=(70, 46, 30, 255), width=2)
+    d.line((pad + width, 0, pad + width, height), fill=(70, 46, 30, 255),
+           width=max(1, int(round(2 * scale))))
     return img.filter(ImageFilter.GaussianBlur(blur))
 
 
-def render_flash_curtain(strength):
-    return Image.new('RGBA', (WIDTH, HEIGHT), _rgb(FLASH) + (int(255 * strength),))
+def render_flash_curtain(strength, size=(WIDTH, HEIGHT)):
+    return Image.new('RGBA', size, _rgb(FLASH) + (int(255 * strength),))
+
+
+_BACKDROP_BASE = None
+
+
+def backdrop_base():
+    """The logical-size backdrop, rendered once and reused when the window is resized."""
+    global _BACKDROP_BASE
+    if _BACKDROP_BASE is None:
+        _BACKDROP_BASE = render_backdrop()
+    return _BACKDROP_BASE
+
+
+class ScaledCanvas:
+    """Wraps a tk.Canvas so scenes keep drawing in the logical WIDTH x HEIGHT space.
+
+    Coordinates, line widths and font sizes are scaled uniformly (aspect ratio is
+    preserved) and the logical frame is centred in the real canvas. Scenes never
+    see the scale, so per-frame updates cannot accumulate scaling."""
+
+    def __init__(self, raw):
+        self.raw = raw
+        self.s, self.ox, self.oy = 1.0, 0.0, 0.0
+        self.cw, self.ch = WIDTH, HEIGHT
+
+    def set_view(self, cw, ch):
+        self.cw, self.ch = max(1, int(cw)), max(1, int(ch))
+        self.s = max(0.1, min(self.cw / WIDTH, self.ch / HEIGHT))
+        self.ox = (self.cw - WIDTH * self.s) / 2.0
+        self.oy = (self.ch - HEIGHT * self.s) / 2.0
+
+    def pixel_size(self):
+        return self.cw, self.ch
+
+    def full_box(self):
+        """The whole real canvas expressed in logical coordinates."""
+        return (-self.ox / self.s, -self.oy / self.s,
+                (self.cw - self.ox) / self.s, (self.ch - self.oy) / self.s)
+
+    def _flat(self, args):
+        if len(args) == 1 and not isinstance(args[0], (int, float)):
+            return list(args[0])
+        return list(args)
+
+    def _fwd(self, args):
+        values = self._flat(args)
+        out = []
+        for i in range(0, len(values) - 1, 2):
+            out.append(values[i] * self.s + self.ox)
+            out.append(values[i + 1] * self.s + self.oy)
+        return out
+
+    def _inv(self, values):
+        out = []
+        for i in range(0, len(values) - 1, 2):
+            out.append((values[i] - self.ox) / self.s)
+            out.append((values[i + 1] - self.oy) / self.s)
+        return out
+
+    def _opts(self, kw):
+        kw = dict(kw)
+        width = kw.get('width')
+        if isinstance(width, (int, float)) and width:
+            kw['width'] = max(1.0, width * self.s) if width >= 1 else width * self.s
+        font = kw.get('font')
+        if isinstance(font, (tuple, list)) and len(font) >= 2:
+            kw['font'] = (font[0], max(1, int(round(font[1] * self.s)))) + tuple(font[2:])
+        return kw
+
+    def _create(self, name, args, kw):
+        return getattr(self.raw, name)(*self._fwd(args), **self._opts(kw))
+
+    def create_rectangle(self, *args, **kw): return self._create('create_rectangle', args, kw)
+    def create_oval(self, *args, **kw): return self._create('create_oval', args, kw)
+    def create_line(self, *args, **kw): return self._create('create_line', args, kw)
+    def create_polygon(self, *args, **kw): return self._create('create_polygon', args, kw)
+    def create_arc(self, *args, **kw): return self._create('create_arc', args, kw)
+    def create_text(self, *args, **kw): return self._create('create_text', args, kw)
+    def create_image(self, *args, **kw): return self._create('create_image', args, kw)
+
+    def coords(self, item, *args):
+        if not args:
+            return self._inv(self.raw.coords(item))
+        return self.raw.coords(item, *self._fwd(args))
+
+    def itemconfigure(self, item, cnf=None, **kw):
+        if cnf is not None or not kw:
+            return self.raw.itemconfigure(item, cnf, **kw)
+        return self.raw.itemconfigure(item, **self._opts(kw))
+
+    itemconfig = itemconfigure
+
+    def bbox(self, *args):
+        box = self.raw.bbox(*args)
+        if not box:
+            return box
+        x0, y0, x1, y1 = self._inv(box)
+        return (x0, y0, x1, y1)
+
+    def __getattr__(self, name):
+        return getattr(self.raw, name)
 
 
 class GlowCache:
@@ -405,8 +511,10 @@ class GlowSprite:
             return
         if level != self.level:
             w, h, color, peak = self.spec
-            self.canvas.itemconfigure(self.item, image=self.cache.get(w, h, color, peak, level),
-                                      state='normal')
+            s = self.canvas.s
+            image = self.cache.get(max(2, int(round(w * s))), max(2, int(round(h * s))),
+                                   color, peak, level)
+            self.canvas.itemconfigure(self.item, image=image, state='normal')
             self.level = level
         self.canvas.coords(self.item, x, y)
 
@@ -596,6 +704,21 @@ class Scene:
         self.canvas = app.canvas
         self.images = []
 
+    # Attributes that must survive a rebuild at a new window size, so a resize
+    # in the middle of a scene does not replay one-shot events.
+    KEEP = ()
+
+    def snapshot(self):
+        return {name: getattr(self, name) for name in self.KEEP if hasattr(self, name)}
+
+    def restore(self, state):
+        for name, value in state.items():
+            setattr(self, name, value)
+        self.restored()
+
+    def restored(self):
+        pass
+
     def build(self):
         pass
 
@@ -606,7 +729,7 @@ class Scene:
         return FRAME_MS
 
     def photo(self, pil_image):
-        image = ImageTk.PhotoImage(pil_image, master=self.canvas)
+        image = ImageTk.PhotoImage(pil_image, master=self.canvas.raw)
         self.images.append(image)
         return image
 
@@ -626,11 +749,18 @@ class AccidentScene(Scene):
     SLOWMO = 0.62
     STAND_X = 468.0
     WORLD = ('scene', 'world')
+    FX = ('scene', 'fx')
+    KEEP = ('flash_t', 'world_cleared', 'pivot', 'release')
 
     def build(self):
         c = self.canvas
+        s = c.s
         rng = random.Random(11)
-        self.backdrop = c.create_image(0, 0, image=self.photo(render_backdrop()),
+        base = backdrop_base()
+        if abs(s - 1.0) > 1e-3:
+            base = base.resize((max(1, int(round(BG_W * s))), max(1, int(round(HEIGHT * s)))),
+                               Image.LANCZOS)
+        self.backdrop = c.create_image(0, 0, image=self.photo(base),
                                        anchor='nw', tags=self.WORLD)
         self.haze_glow = GlowSprite(self, 640, 360, '#3E8F84', 0.11, self.WORLD)
         self.liquid_glow = GlowSprite(self, 520, 190, '#5FBFAE', 0.26, self.WORLD)
@@ -651,24 +781,35 @@ class AccidentScene(Scene):
         self.shadow = c.create_oval(0, 0, 0, 0, fill='#0A0908', outline='', tags=self.WORLD)
         self.figure = Figure(self, self.WORLD)
         self.fg_left = c.create_image(0, 0, anchor='nw', tags=self.WORLD,
-                                      image=self.photo(render_foreground_column(70, HEIGHT, 5)))
+                                      image=self.photo(render_foreground_column(70, HEIGHT, 5, s)))
         self.fg_right = c.create_image(0, 0, anchor='nw', tags=self.WORLD,
-                                       image=self.photo(render_foreground_column(12, 380, 2)))
-        self.curtain = c.create_rectangle(-4, -4, WIDTH + 4, HEIGHT + 4, fill=INK,
-                                          outline='', tags='scene')
-        self.flash_soft = c.create_image(0, 0, anchor='nw', state='hidden', tags='scene',
-                                         image=self.photo(render_flash_curtain(0.32)))
-        self.flash_mid = c.create_image(0, 0, anchor='nw', state='hidden', tags='scene',
-                                        image=self.photo(render_flash_curtain(0.66)))
-        self.flash_rect = c.create_rectangle(-4, -4, WIDTH + 4, HEIGHT + 4, fill=FLASH,
-                                             outline='', state='hidden', tags='scene')
+                                       image=self.photo(render_foreground_column(12, 380, 2, s)))
+        # The curtain and flash cover the whole window, not just the logical frame.
+        fx0, fy0, fx1, fy1 = c.full_box()
+        flash_size = c.pixel_size()
+        self.curtain = c.create_rectangle(fx0 - 4, fy0 - 4, fx1 + 4, fy1 + 4, fill=INK,
+                                          outline='', tags=self.FX)
+        self.flash_soft = c.create_image(fx0, fy0, anchor='nw', state='hidden', tags=self.FX,
+                                         image=self.photo(render_flash_curtain(0.32, flash_size)))
+        self.flash_mid = c.create_image(fx0, fy0, anchor='nw', state='hidden', tags=self.FX,
+                                        image=self.photo(render_flash_curtain(0.66, flash_size)))
+        self.flash_rect = c.create_rectangle(fx0 - 4, fy0 - 4, fx1 + 4, fy1 + 4, fill=FLASH,
+                                             outline='', state='hidden', tags=self.FX)
         self.caption = FadeText(self, WIDTH / 2, HEIGHT / 2 - 6,
                                 'One moment can change a lifetime.',
-                                (FONT_LIGHT, 30), TEXT)
+                                (FONT_LIGHT, 30), TEXT, tags=('scene', 'top'))
         self.pivot = None
         self.release = None
         self.flash_t = None
         self.world_cleared = False
+
+    def restored(self):
+        # Resized after the flash: the world is already gone and the flash
+        # rectangle is the active layer.
+        if self.world_cleared:
+            c = self.canvas
+            c.delete('world')
+            c.itemconfigure(self.flash_rect, state='normal')
 
     # -- the figure ------------------------------------------------------
     def _stance_hip(self, pose, tilt, hip_x):
@@ -918,7 +1059,7 @@ class HandScene(Scene):
     HAND_CX, HAND_CY = 380, 318
     TARGET = (760, 358)
     END = 16.8
-
+    KEEP = ('anchor', 'trail_points')
     def build(self):
         c = self.canvas
         rng = random.Random(5)
@@ -1168,6 +1309,8 @@ class HandScene(Scene):
 class IntroScene(Scene):
     """Scene 4: MOVA. Waits for Enter MOVA or Replay."""
 
+    KEEP = ('buttons_shown',)
+
     def build(self):
         c = self.canvas
         self.motes = Motes(self, 50, seed=34)
@@ -1228,10 +1371,13 @@ class BeyondCursorExperience(ctk.CTkToplevel):
         self.scene_frame = 0
         self.scene = None
         self.canvas = None
+        self.raw = None
         self.glows = None
         self._alive = True
         self._entered = False
         self._tick_job = None
+        self._resize_job = None
+        self._view_size = None
         self._scene_start = 0.0
         self._overlay = []
         self._hud_dots = []
@@ -1340,11 +1486,18 @@ class BeyondCursorExperience(ctk.CTkToplevel):
             except Exception:
                 pass
         self.canvas = None
+        self.raw = None
         self._overlay = []
 
     def destroy(self):
         self._alive = False
         self._cancel_tick()
+        if self._resize_job is not None:
+            try:
+                self.after_cancel(self._resize_job)
+            except Exception:
+                pass
+            self._resize_job = None
         self.clear_jobs()
         self._dispose_scene()
         try:
@@ -1398,34 +1551,139 @@ class BeyondCursorExperience(ctk.CTkToplevel):
     def _ensure_canvas(self):
         if self.canvas is not None:
             return
-        canvas = tk.Canvas(self.content, width=WIDTH, height=HEIGHT, highlightthickness=0,
-                           bd=0, bg=INK)
-        canvas.place(relx=0.5, rely=0.5, anchor='center')
-        self.canvas = canvas
-        self.glows = GlowCache(canvas)
-        canvas.create_rectangle(0, 0, WIDTH, BAR_H, fill=BAR, outline='', tags='hud')
-        canvas.create_rectangle(0, HEIGHT - BAR_H, WIDTH, HEIGHT, fill=BAR, outline='', tags='hud')
+        raw = tk.Canvas(self.content, width=WIDTH, height=HEIGHT, highlightthickness=0,
+                        bd=0, bg=INK)
+        # The canvas fills the whole intro window; ScaledCanvas letterboxes the
+        # logical WIDTH x HEIGHT frame inside it.
+        raw.grid(row=0, column=0, sticky='nsew')
+        self.raw = raw
+        self.canvas = ScaledCanvas(raw)
+        self._view_size = (WIDTH, HEIGHT)
+        self.glows = GlowCache(raw)
+        self._layout_chrome()
+        self._place_controls(resize=True)
+        raw.bind('<Configure>', self._on_canvas_configure)
+
+    def _layout_chrome(self):
+        """Letterbox masks, full-width bars and progress dots for the current view."""
+        raw, c = self.raw, self.canvas
+        s, ox, oy, cw, ch = c.s, c.ox, c.oy, c.cw, c.ch
+        fw, fh, bar = WIDTH * s, HEIGHT * s, BAR_H * s
+        raw.delete('hud')
+        raw.delete('mask')
+        # Scene art that pans past the logical frame stays clipped like it was in
+        # the original fixed-size canvas.
+        for box in ((0, 0, ox, ch), (ox + fw, 0, cw, ch), (0, 0, cw, oy), (0, oy + fh, cw, ch)):
+            raw.create_rectangle(*box, fill=INK, outline='', tags='mask')
+        raw.create_rectangle(0, oy, cw, oy + bar, fill=BAR, outline='', tags='hud')
+        raw.create_rectangle(0, oy + fh - bar, cw, oy + fh, fill=BAR, outline='', tags='hud')
         self._hud_dots = []
         for i in range(len(self.SCENES)):
-            x = WIDTH / 2 + (i - 1.5) * 16
-            y = HEIGHT - BAR_H / 2
-            self._hud_dots.append(canvas.create_oval(x - 2.5, y - 2.5, x + 2.5, y + 2.5,
-                                                     fill='#252B2B', outline='', tags='hud'))
-        self.skip_button.place(in_=canvas, relx=1.0, x=-14, y=4, anchor='ne')
-        self.next_button.place(in_=canvas, relx=1.0, x=-128, y=4, anchor='ne')
+            x = ox + fw / 2 + (i - 1.5) * 16 * s
+            y = oy + fh - bar / 2
+            r = 2.5 * s
+            self._hud_dots.append(raw.create_oval(x - r, y - r, x + r, y + r,
+                                                  fill='#252B2B', outline='', tags='hud'))
+        self._stack()
+        self._update_hud()
+
+    def _stack(self):
+        raw = self.raw
+        if raw is None:
+            return
+        raw.tag_raise('mask')
+        raw.tag_raise('fx')
+        raw.tag_raise('top')
+        raw.tag_raise('hud')
+
+    @staticmethod
+    def _k(widget):
+        """CustomTkinter's own DPI factor, applied to widget sizes and place() offsets."""
+        try:
+            return max(0.1, float(widget._get_widget_scaling()))
+        except Exception:
+            return 1.0
+
+    def _place_controls(self, resize=False):
+        """Skip Intro / Next sit in the top bar at the window's right edge."""
+        if self.raw is None:
+            return
+        c = self.canvas
+        s = c.s
+        k = self._k(self.skip_button)
+        height = max(14, int(round(26 * s / k)))
+        if resize:
+            font = (FONT, max(6, int(round(12 * s / k))))
+            self.skip_button.configure(width=int(round(104 * s / k)), height=height,
+                                       corner_radius=height // 2, font=font)
+            self.next_button.configure(width=int(round(74 * s / k)), height=height,
+                                       corner_radius=height // 2, font=font)
+        y = int(round((c.oy + (BAR_H * s - 26 * s) / 2) / k))
+        self.skip_button.place(in_=self.raw, x=int(round((c.cw - 14 * s) / k)), y=y, anchor='ne')
+        if self.stage >= len(self.SCENES):
+            self.next_button.place_forget()
+        else:
+            self.next_button.place(in_=self.raw, x=int(round((c.cw - 128 * s) / k)), y=y,
+                                   anchor='ne')
+        self.skip_button.lift()
+        self.next_button.lift()
 
     def _update_hud(self):
         if self.canvas is None:
             return
         for i, dot in enumerate(self._hud_dots):
             self.canvas.itemconfigure(dot, fill=AMBER if i + 1 == self.stage else '#252B2B')
-        self.canvas.tag_raise('hud')
-        if self.stage >= len(self.SCENES):
-            self.next_button.place_forget()
-        else:
-            self.next_button.place(in_=self.canvas, relx=1.0, x=-128, y=4, anchor='ne')
-        self.skip_button.lift()
-        self.next_button.lift()
+        self.raw.tag_raise('hud')
+        self._place_controls()
+
+    def _on_canvas_configure(self, _event):
+        if not self._alive or self.canvas is None:
+            return
+        if self._resize_job is not None:
+            try:
+                self.after_cancel(self._resize_job)
+            except Exception:
+                pass
+        # Wait until the user stops dragging; rebuilding is much heavier than a resize event.
+        self._resize_job = self.after(120, self._relayout)
+
+    def _relayout(self):
+        self._resize_job = None
+        if not self._alive or self._entered or self.canvas is None:
+            return
+        try:
+            cw, ch = self.raw.winfo_width(), self.raw.winfo_height()
+        except Exception:
+            return
+        if cw < 50 or ch < 50 or (cw, ch) == self._view_size:
+            return
+        self._view_size = (cw, ch)
+        self.canvas.set_view(cw, ch)
+        self._layout_chrome()
+        self._place_controls(resize=True)
+        self._place_final_buttons(resize=True)
+        self._rebuild_scene()
+
+    def _rebuild_scene(self):
+        """Rebuild the running scene at the new scale, keeping its clock.
+
+        The scene keeps drawing in logical coordinates, so nothing compounds."""
+        scene = self.scene
+        if scene is None or self.canvas is None:
+            return
+        state = scene.snapshot()
+        self._cancel_tick()
+        self._dispose_scene()
+        try:
+            self.scene = self.SCENES[self.stage](self)
+            self.scene.build()
+            self.scene.restore(state)
+            self._stack()
+        except Exception:
+            traceback.print_exc()
+            self._fail()
+            return
+        self._tick_job = self.after(1, self._tick)
 
     def _clear_overlay(self):
         for widget in self._overlay:
@@ -1446,13 +1704,31 @@ class BeyondCursorExperience(ctk.CTkToplevel):
                                corner_radius=17, fg_color=INK, hover_color='#141A1A',
                                text_color=MUTED, font=(FONT, 12), bg_color=INK,
                                command=self.replay)
-        enter.place(in_=self.canvas, relx=0.5, y=430, anchor='n')
-        replay.place(in_=self.canvas, relx=0.5, y=498, anchor='n')
         self._overlay = [enter, replay]
+        self._place_final_buttons(resize=True)
         try:
             enter.focus_set()
         except Exception:
             pass
+
+    def _place_final_buttons(self, resize=False):
+        """Centre Enter MOVA and Replay under the logical frame's centre line."""
+        if not self._overlay or self.raw is None:
+            return
+        c = self.canvas
+        s = c.s
+        enter, replay = self._overlay
+        k = self._k(enter)
+        if resize:
+            enter.configure(width=int(round(220 * s / k)), height=int(round(52 * s / k)),
+                            corner_radius=int(round(26 * s / k)),
+                            font=(FONT_SEMI, max(6, int(round(16 * s / k)))))
+            replay.configure(width=int(round(150 * s / k)), height=int(round(34 * s / k)),
+                             corner_radius=int(round(17 * s / k)),
+                             font=(FONT, max(6, int(round(12 * s / k)))))
+        x = int(round((c.ox + WIDTH * s / 2) / k))
+        enter.place(in_=self.raw, x=x, y=int(round((c.oy + 430 * s) / k)), anchor='n')
+        replay.place(in_=self.raw, x=x, y=int(round((c.oy + 498 * s) / k)), anchor='n')
 
     # -- scene flow -----------------------------------------------------
     def build_stage(self):
@@ -1487,7 +1763,7 @@ class BeyondCursorExperience(ctk.CTkToplevel):
         try:
             self.scene = self.SCENES[stage](self)
             self.scene.build()
-            self.canvas.tag_raise('hud')
+            self._stack()
         except Exception:
             traceback.print_exc()
             self._fail()
