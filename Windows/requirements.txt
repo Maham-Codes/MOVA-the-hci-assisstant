@@ -7,3 +7,6 @@ customtkinter==5.2.2
 PyDirectInput==1.0.4
 pywin32==306
 mediapipe==0.10.21
+pygame==2.6.1
+numpy==1.26.4
+Pillow==11.3.0
